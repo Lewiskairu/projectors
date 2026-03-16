@@ -2,30 +2,52 @@
 // app/Controllers/BaseController.php
 
 class BaseController {
-    // Basic View Renderer
-    protected function view($view, $data = []) {
+
+    // ── View renderer ─────────────────────────────────────────
+    protected function view(string $view, array $data = []): void {
         extract($data);
-        
-        $viewFile = __DIR__ . '/../../views/' . $view . '.php';
+        $viewFile = ROOT_PATH . '/views/' . $view . '.php';
         if (file_exists($viewFile)) {
             require $viewFile;
         } else {
-            die("View $view not found.");
+            die("View '$view' not found.");
         }
     }
 
-    // JSON response helper for API
-    protected function json($data, $status = 200) {
+    // ── JSON response ─────────────────────────────────────────
+    protected function json(mixed $data, int $status = 200): void {
         header('Content-Type: application/json');
         http_response_code($status);
         echo json_encode($data);
         exit;
     }
 
-    // Basic redirect helper
-    protected function redirect($url) {
+    // ── Redirect ──────────────────────────────────────────────
+    protected function redirect(string $url): void {
         $baseUrl = defined('BASE_URL') ? BASE_URL : '';
         header("Location: $baseUrl$url");
         exit;
+    }
+
+    // ── CSRF helpers ──────────────────────────────────────────
+    // Centralised here so every controller inherits them.
+    // Previously duplicated in AuthController and ProjectorController —
+    // those copies can now be removed.
+
+    protected function getCsrfToken(): string {
+        if (empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION['csrf_token'];
+    }
+
+    protected function verifyCsrf(): void {
+        $submitted = $_POST['csrf_token'] ?? '';
+        if (!hash_equals($_SESSION['csrf_token'] ?? '', $submitted)) {
+            http_response_code(403);
+            die('Invalid or missing CSRF token. Please go back and try again.');
+        }
+        // Rotate after each successful use
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
 }
