@@ -1,0 +1,21 @@
+{
+    "name": "optitrack-pro/core",
+    "description": "OptiTrack Pro - SaaS Projector Monitoring Platform",
+    "type": "project",
+    "require": {
+        "php": "^8.2",
+        "slim/slim": "4.*",
+        "slim/psr7": "^1.6",
+        "php-di/php-di": "^7.0",
+        "vlucas/phpdotenv": "^5.6",
+        "ext-pdo": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/"
+        }
+    },
+    "scripts": {
+        "start": "php -S localhost:8080 -t public"
+    }
+}
