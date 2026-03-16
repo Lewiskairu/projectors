@@ -3,51 +3,12 @@
 
 class AuthController extends BaseController {
 
-    // ── CSRF Helpers ──────────────────────────────────────────
-
-    /**
-     * Generate (or reuse) a CSRF token for the current session.
-     */
-    private function getCsrfToken(): string {
-        if (empty($_SESSION['csrf_token'])) {
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-        }
-        return $_SESSION['csrf_token'];
-    }
-
-    /**
-     * Abort with 403 if the submitted CSRF token doesn't match the session token.
-     */
-    private function verifyCsrf(): void {
-        $submitted = $_POST['csrf_token'] ?? '';
-        if (!hash_equals($_SESSION['csrf_token'] ?? '', $submitted)) {
-            http_response_code(403);
-            die('Invalid or missing CSRF token. Please go back and try again.');
-        }
-        // Rotate token after each successful verification
-        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-    }
-
-    // ── Rate Limiting Helper ──────────────────────────────────
-
-    /**
-     * Returns true if the current IP is temporarily locked out due to too many
-     * failed login attempts (5 failures within 10 minutes).
-     */
-    private function isRateLimited(object $db): bool {
-        $ip   = $_SERVER['REMOTE_ADDR'] ?? '';
-        $stmt = $db->prepare(
-            "SELECT COUNT(*) FROM login_logs
-             WHERE ip_address = ? AND success = 0
-             AND created_at > DATE_SUB(NOW(), INTERVAL 10 MINUTE)"
-        );
-        $stmt->execute([$ip]);
-        return (int) $stmt->fetchColumn() >= 5;
-    }
+    // NOTE: getCsrfToken() and verifyCsrf() are inherited from BaseController.
+    // Do NOT add private or protected copies of them here.
 
     // ── Login ─────────────────────────────────────────────────
 
-    public function showLogin(): void {
+    public function showLogin() {
         if (isset($_SESSION['user_id'])) $this->redirect('/');
         $this->view('auth/login', [
             'title'      => 'Login - OptiTrack Pro',
@@ -55,7 +16,7 @@ class AuthController extends BaseController {
         ]);
     }
 
-    public function login(): void {
+    public function login() {
         $this->verifyCsrf();
 
         $username = trim($_POST['username'] ?? '');
@@ -73,8 +34,14 @@ class AuthController extends BaseController {
         try {
             $db = Database::getConnection();
 
-            // ── Rate limiting ──────────────────────────────────
-            if ($this->isRateLimited($db)) {
+            // Rate limiting — block IP after 5 failed attempts in 10 minutes
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM login_logs
+                 WHERE ip_address = ? AND success = 0
+                 AND created_at > DATE_SUB(NOW(), INTERVAL 10 MINUTE)"
+            );
+            $stmt->execute([$_SERVER['REMOTE_ADDR'] ?? '']);
+            if ((int) $stmt->fetchColumn() >= 5) {
                 $this->view('auth/login', [
                     'title'      => 'Login',
                     'error'      => 'Too many failed attempts. Please wait 10 minutes before trying again.',
@@ -93,11 +60,7 @@ class AuthController extends BaseController {
             );
 
             if ($user && password_verify($password, $user['password_hash'])) {
-
-                // ── 2FA gate ───────────────────────────────────
-                // If the user has 2FA enabled, hold their details in a pending
-                // session key and redirect to the 2FA verification screen.
-                // Only grant full access after verification passes.
+                // 2FA gate — hold user in pending session if 2FA is enabled
                 if (!empty($user['two_factor_enabled'])) {
                     $_SESSION['2fa_pending_user_id'] = $user['id'];
                     $logStmt->execute([$user['id'], $username, $_SERVER['REMOTE_ADDR'] ?? '', $_SERVER['HTTP_USER_AGENT'] ?? '', 0]);
@@ -105,7 +68,6 @@ class AuthController extends BaseController {
                     return;
                 }
 
-                // Full login
                 $_SESSION['user_id']   = $user['id'];
                 $_SESSION['username']  = $user['username'];
                 $_SESSION['user_role'] = $user['role'];
@@ -117,7 +79,6 @@ class AuthController extends BaseController {
                 )->execute([$user['id'], $_SERVER['REMOTE_ADDR'] ?? '']);
 
                 $this->redirect('/');
-
             } else {
                 $logStmt->execute([null, $username, $_SERVER['REMOTE_ADDR'] ?? '', $_SERVER['HTTP_USER_AGENT'] ?? '', 0]);
                 $this->view('auth/login', [
@@ -126,7 +87,6 @@ class AuthController extends BaseController {
                     'csrf_token' => $this->getCsrfToken(),
                 ]);
             }
-
         } catch (Exception $e) {
             $this->view('auth/login', [
                 'title'      => 'Login',
@@ -138,7 +98,7 @@ class AuthController extends BaseController {
 
     // ── Logout ────────────────────────────────────────────────
 
-    public function logout(): void {
+    public function logout() {
         if (isset($_SESSION['user_id'])) {
             try {
                 $db = Database::getConnection();
@@ -154,7 +114,7 @@ class AuthController extends BaseController {
 
     // ── Register ──────────────────────────────────────────────
 
-    public function showRegister(): void {
+    public function showRegister() {
         if (isset($_SESSION['user_id'])) $this->redirect('/');
         $this->view('auth/register', [
             'title'      => 'Register - OptiTrack Pro',
@@ -162,13 +122,13 @@ class AuthController extends BaseController {
         ]);
     }
 
-    public function register(): void {
+    public function register() {
         $this->verifyCsrf();
 
         $username  = trim($_POST['username'] ?? '');
-        $email     = trim($_POST['email'] ?? '');
-        $password  = $_POST['password'] ?? '';
-        $password2 = $_POST['password2'] ?? '';
+        $email     = trim($_POST['email']    ?? '');
+        $password  = $_POST['password']      ?? '';
+        $password2 = $_POST['password2']     ?? '';
         $error     = null;
 
         if (empty($username) || empty($email) || empty($password)) {
@@ -196,7 +156,6 @@ class AuthController extends BaseController {
             $db->prepare(
                 "INSERT INTO users (username, email, password_hash, role) VALUES (?, ?, ?, 'Viewer')"
             )->execute([$username, $email, $hash]);
-
             $this->view('auth/login', [
                 'title'      => 'Login',
                 'success'    => 'Account created! You can now log in.',
@@ -211,30 +170,31 @@ class AuthController extends BaseController {
         }
     }
 
-    // ── Forgot Password ───────────────────────────────────────
+    // ── Forgot password ───────────────────────────────────────
 
-    public function showForgotPassword(): void {
+    public function showForgotPassword() {
         $this->view('auth/forgot_password', [
             'title'      => 'Forgot Password - OptiTrack Pro',
             'csrf_token' => $this->getCsrfToken(),
         ]);
     }
 
-    public function forgotPassword(): void {
+    public function forgotPassword() {
         $this->verifyCsrf();
 
         $email = trim($_POST['email'] ?? '');
 
-        // Always show the same success message to avoid email enumeration.
-        $successView = fn() => $this->view('auth/forgot_password', [
-            'title'      => 'Forgot Password',
-            'success'    => 'If that email exists, a reset link will be sent.',
-            'csrf_token' => $this->getCsrfToken(),
-        ]);
+        // Always show success to prevent email enumeration
+        $successView = function () {
+            $this->view('auth/forgot_password', [
+                'title'      => 'Forgot Password',
+                'success'    => 'If that email exists, a reset link will be sent.',
+                'csrf_token' => $this->getCsrfToken(),
+            ]);
+        };
 
-        // Validate format before touching the DB
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            ($successView)();
+            $successView();
             return;
         }
 
@@ -245,20 +205,14 @@ class AuthController extends BaseController {
             $db->prepare(
                 "UPDATE users SET reset_token = ?, reset_token_expires = ? WHERE email = ?"
             )->execute([$token, $expires, $email]);
+        } catch (Exception $e) {}
 
-            // TODO: Send email with reset link:
-            // $resetUrl = ($_ENV['APP_URL'] ?? '') . '/reset-password?token=' . $token;
-            // Mail::send($email, 'Password Reset', "Click here: $resetUrl");
-        } catch (Exception $e) {
-            // Fail silently — still show success message to prevent enumeration
-        }
-
-        ($successView)();
+        $successView();
     }
 
-    // ── Reset Password ────────────────────────────────────────
+    // ── Reset password ────────────────────────────────────────
 
-    public function showResetPassword(): void {
+    public function showResetPassword() {
         $token = $_GET['token'] ?? '';
         $this->view('auth/reset_password', [
             'title'      => 'Reset Password - OptiTrack Pro',
@@ -267,11 +221,11 @@ class AuthController extends BaseController {
         ]);
     }
 
-    public function resetPassword(): void {
+    public function resetPassword() {
         $this->verifyCsrf();
 
-        $token     = $_POST['token'] ?? '';
-        $password  = $_POST['password'] ?? '';
+        $token     = $_POST['token']     ?? '';
+        $password  = $_POST['password']  ?? '';
         $password2 = $_POST['password2'] ?? '';
 
         if ($password !== $password2 || strlen($password) < 8) {
@@ -324,8 +278,7 @@ class AuthController extends BaseController {
 
     // ── 2FA ───────────────────────────────────────────────────
 
-    public function show2FA(): void {
-        // Guard: only show 2FA screen if a pending user is waiting
+    public function show2FA() {
         if (empty($_SESSION['2fa_pending_user_id']) && empty($_SESSION['user_id'])) {
             $this->redirect('/login');
             return;
@@ -336,33 +289,9 @@ class AuthController extends BaseController {
         ]);
     }
 
-    public function verify2FA(): void {
+    public function verify2FA() {
         $this->verifyCsrf();
-
-        // 2FA is not yet fully wired up. Once you install RobThree/TwoFactorAuth
-        // via Composer, replace this method body with the TOTP verification logic.
-        //
-        // Example with RobThree/TwoFactorAuth:
-        //
-        //   $tfa    = new RobThree\Auth\TwoFactorAuth('OptiTrack Pro');
-        //   $userId = $_SESSION['2fa_pending_user_id'] ?? null;
-        //   if (!$userId) { $this->redirect('/login'); return; }
-        //
-        //   $db     = Database::getConnection();
-        //   $stmt   = $db->prepare("SELECT * FROM users WHERE id = ?");
-        //   $stmt->execute([$userId]);
-        //   $user   = $stmt->fetch();
-        //
-        //   if ($tfa->verifyCode($user['two_factor_secret'], $_POST['code'] ?? '')) {
-        //       unset($_SESSION['2fa_pending_user_id']);
-        //       $_SESSION['user_id']   = $user['id'];
-        //       $_SESSION['username']  = $user['username'];
-        //       $_SESSION['user_role'] = $user['role'];
-        //       $this->redirect('/');
-        //   } else {
-        //       $this->view('auth/2fa', ['error' => 'Invalid code.', 'csrf_token' => $this->getCsrfToken()]);
-        //   }
-
+        // 2FA not yet fully implemented — see README for setup instructions.
         $this->view('auth/2fa', [
             'title'      => '2FA',
             'error'      => '2FA verification is not yet configured on this server.',

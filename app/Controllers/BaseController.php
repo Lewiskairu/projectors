@@ -4,7 +4,7 @@
 class BaseController {
 
     // ── View renderer ─────────────────────────────────────────
-    protected function view(string $view, array $data = []): void {
+    protected function view($view, $data = []) {
         extract($data);
         $viewFile = ROOT_PATH . '/views/' . $view . '.php';
         if (file_exists($viewFile)) {
@@ -15,7 +15,7 @@ class BaseController {
     }
 
     // ── JSON response ─────────────────────────────────────────
-    protected function json(mixed $data, int $status = 200): void {
+    protected function json($data, $status = 200) {
         header('Content-Type: application/json');
         http_response_code($status);
         echo json_encode($data);
@@ -23,31 +23,29 @@ class BaseController {
     }
 
     // ── Redirect ──────────────────────────────────────────────
-    protected function redirect(string $url): void {
+    protected function redirect($url) {
         $baseUrl = defined('BASE_URL') ? BASE_URL : '';
         header("Location: $baseUrl$url");
         exit;
     }
 
     // ── CSRF helpers ──────────────────────────────────────────
-    // Centralised here so every controller inherits them.
-    // Previously duplicated in AuthController and ProjectorController —
-    // those copies can now be removed.
+    // Defined here ONCE. All child controllers inherit these as protected.
+    // Do NOT redefine getCsrfToken() or verifyCsrf() in any child class.
 
-    protected function getCsrfToken(): string {
+    protected function getCsrfToken() {
         if (empty($_SESSION['csrf_token'])) {
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         }
         return $_SESSION['csrf_token'];
     }
 
-    protected function verifyCsrf(): void {
+    protected function verifyCsrf() {
         $submitted = $_POST['csrf_token'] ?? '';
         if (!hash_equals($_SESSION['csrf_token'] ?? '', $submitted)) {
             http_response_code(403);
             die('Invalid or missing CSRF token. Please go back and try again.');
         }
-        // Rotate after each successful use
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
 }

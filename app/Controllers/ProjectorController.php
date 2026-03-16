@@ -3,36 +3,16 @@
 
 class ProjectorController extends BaseController {
 
-    // ── CSRF helper (delegates to BaseController) ─────────────
-    //
-    // NOTE: getCsrfToken() and verifyCsrf() should live in BaseController
-    // so all controllers share them. For now they're here to make the fix
-    // self-contained — move them to BaseController when you refactor.
-
-    private function getCsrfToken(): string {
-        if (empty($_SESSION['csrf_token'])) {
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-        }
-        return $_SESSION['csrf_token'];
-    }
-
-    private function verifyCsrf(): void {
-        $submitted = $_POST['csrf_token'] ?? '';
-        if (!hash_equals($_SESSION['csrf_token'] ?? '', $submitted)) {
-            http_response_code(403);
-            die('Invalid or missing CSRF token.');
-        }
-        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-    }
+    // NOTE: getCsrfToken() and verifyCsrf() are inherited from BaseController.
+    // Do NOT add private or protected copies of them here.
 
     // ── Projector list ────────────────────────────────────────
 
-    public function index(): void {
+    public function index() {
         Auth::check();
-        $projectors = Projector::all();
         $this->view('projectors/index', [
             'title'      => 'Projectors - OptiTrack Pro',
-            'projectors' => $projectors,
+            'projectors' => Projector::all(),
             'user'       => Auth::user(),
             'csrf_token' => $this->getCsrfToken(),
         ]);
@@ -40,7 +20,7 @@ class ProjectorController extends BaseController {
 
     // ── Add projector ─────────────────────────────────────────
 
-    public function create(): void {
+    public function create() {
         Auth::checkRole(['Admin', 'Technician']);
         $this->view('projectors/add', [
             'title'      => 'Add Projector - OptiTrack Pro',
@@ -49,7 +29,7 @@ class ProjectorController extends BaseController {
         ]);
     }
 
-    public function store(): void {
+    public function store() {
         Auth::checkRole(['Admin', 'Technician']);
         $this->verifyCsrf();
 
@@ -63,7 +43,6 @@ class ProjectorController extends BaseController {
             'lamp_life_max' => (int) ($_POST['lamp_life_max'] ?? 2000),
         ];
 
-        // Validate IP address format
         if (!filter_var($data['ip_address'], FILTER_VALIDATE_IP)) {
             $this->view('projectors/add', [
                 'title'      => 'Add Projector - OptiTrack Pro',
@@ -87,9 +66,9 @@ class ProjectorController extends BaseController {
         }
     }
 
-    // ── View projector detail ─────────────────────────────────
+    // ── View projector ────────────────────────────────────────
 
-    public function show(array $params): void {
+    public function show($params) {
         Auth::checkRole(['Admin', 'Technician', 'Viewer']);
         $id        = $params['id'] ?? null;
         $projector = Projector::find($id);
@@ -104,13 +83,12 @@ class ProjectorController extends BaseController {
             "SELECT recorded_at, power_status, lamp_hours
              FROM telemetry_history
              WHERE projector_id = ?
-             ORDER BY recorded_at DESC
-             LIMIT 60"
+             ORDER BY recorded_at DESC LIMIT 60"
         );
         $stmt->execute([$id]);
         $history = array_reverse($stmt->fetchAll());
 
-        // Remove password from the data passed to the view — never expose it in templates
+        // Never expose the password to the view layer
         unset($projector['password']);
 
         $this->view('projectors/show', [
@@ -124,7 +102,7 @@ class ProjectorController extends BaseController {
 
     // ── Edit projector ────────────────────────────────────────
 
-    public function edit(array $params): void {
+    public function edit($params) {
         Auth::checkRole(['Admin', 'Technician']);
         $id        = $params['id'] ?? null;
         $projector = Projector::find($id);
@@ -134,7 +112,7 @@ class ProjectorController extends BaseController {
             return;
         }
 
-        // Do not pre-fill the password field in the edit form — user must re-enter to change it
+        // Never pre-fill the password — user must re-enter to change it
         $projector['password'] = '';
 
         $this->view('projectors/edit', [
@@ -145,7 +123,7 @@ class ProjectorController extends BaseController {
         ]);
     }
 
-    public function update(array $params): void {
+    public function update($params) {
         Auth::checkRole(['Admin', 'Technician']);
         $this->verifyCsrf();
 
@@ -179,7 +157,7 @@ class ProjectorController extends BaseController {
                 'title'      => 'Edit Projector - OptiTrack Pro',
                 'projector'  => Projector::find($id),
                 'user'       => Auth::user(),
-                'error'      => 'Failed to update projector: ' . $e->getMessage(),
+                'error'      => 'Failed to update: ' . $e->getMessage(),
                 'csrf_token' => $this->getCsrfToken(),
             ]);
         }
@@ -187,42 +165,41 @@ class ProjectorController extends BaseController {
 
     // ── Delete projector ──────────────────────────────────────
 
-    public function destroy(array $params): void {
+    public function destroy($params) {
         Auth::checkRole(['Admin']);
         $this->verifyCsrf();
 
         $id = $params['id'] ?? null;
-        if ($id) {
-            Projector::delete($id);
-        }
+        if ($id) Projector::delete($id);
         $this->redirect('/projectors');
     }
 
-    // ── PJLink control (shared private helper) ────────────────
+    // ── PJLink control helper ─────────────────────────────────
 
-    private function getProjectorForControl(int|string $id): array {
+    private function getProjectorForControl($id) {
         Auth::checkRole(['Admin', 'Technician']);
         $projector = Projector::find($id);
-        if (!$projector) {
-            $this->json(['error' => 'Projector not found'], 404);
-        }
-        if (empty($projector['ip_address'])) {
-            $this->json(['error' => 'No IP address configured for this projector'], 400);
-        }
+        if (!$projector) $this->json(['error' => 'Projector not found'], 404);
+        if (empty($projector['ip_address'])) $this->json(['error' => 'No IP address configured'], 400);
         return $projector;
     }
 
     // ── Power on ──────────────────────────────────────────────
 
-    public function powerOn(array $params): void {
+    public function powerOn($params) {
         $this->verifyCsrf();
         $id        = $params['id'] ?? 0;
         $projector = $this->getProjectorForControl($id);
 
         try {
-            // FIX: Use ProjectorHandler (not the non-existent PJLink class)
-            $handler = new ProjectorHandler($projector['ip_address'], $projector['password'] ?? '');
-            $result  = $handler->setPower(true);
+            // FIX: Use ProjectorHandler — the class PJLink does not exist
+            $handler = new ProjectorHandler(
+                $projector['ip_address'],
+                $projector['password'] ?? '',
+                (int) ($_ENV['PJLINK_PORT']    ?? 4352),
+                (int) ($_ENV['PJLINK_TIMEOUT'] ?? 2)
+            );
+            $result = $handler->setPower(true);
 
             if ($result['status'] === 'success') {
                 Projector::updateTelemetry($id, 'warming', $projector['lamp_hours'], $projector['error_state']);
@@ -237,14 +214,19 @@ class ProjectorController extends BaseController {
 
     // ── Power off ─────────────────────────────────────────────
 
-    public function powerOff(array $params): void {
+    public function powerOff($params) {
         $this->verifyCsrf();
         $id        = $params['id'] ?? 0;
         $projector = $this->getProjectorForControl($id);
 
         try {
-            $handler = new ProjectorHandler($projector['ip_address'], $projector['password'] ?? '');
-            $result  = $handler->setPower(false);
+            $handler = new ProjectorHandler(
+                $projector['ip_address'],
+                $projector['password'] ?? '',
+                (int) ($_ENV['PJLINK_PORT']    ?? 4352),
+                (int) ($_ENV['PJLINK_TIMEOUT'] ?? 2)
+            );
+            $result = $handler->setPower(false);
 
             if ($result['status'] === 'success') {
                 Projector::updateTelemetry($id, 'cooling', $projector['lamp_hours'], $projector['error_state']);
@@ -259,24 +241,21 @@ class ProjectorController extends BaseController {
 
     // ── Switch input ──────────────────────────────────────────
 
-    public function switchInput(array $params): void {
+    public function switchInput($params) {
         $this->verifyCsrf();
-        $id         = $params['id'] ?? 0;
-        $projector  = $this->getProjectorForControl($id);
-        $inputCode  = $_POST['input'] ?? '';
+        $id        = $params['id'] ?? 0;
+        $projector = $this->getProjectorForControl($id);
+        $inputCode = $_POST['input'] ?? '';
 
-        // FIX: Stricter PJLink input code validation.
-        // First digit 1–5 = input type (RGB, Video, Digital, Storage, Network)
-        // Second digit 1–9 = input number
+        // PJLink spec: first digit 1-5 (type), second digit 1-9 (number)
         if (!preg_match('/^[1-5][1-9]$/', $inputCode)) {
-            $this->json(['error' => 'Invalid input code. Must be [1-5][1-9] per PJLink spec (e.g. 31 for HDMI 1).'], 400);
+            $this->json(['error' => 'Invalid input code. Must be [1-5][1-9] per PJLink spec.'], 400);
             return;
         }
 
         try {
             $handler = new ProjectorHandler($projector['ip_address'], $projector['password'] ?? '');
             $result  = $handler->setInput($inputCode);
-
             if ($result['status'] === 'success') {
                 $this->json(['status' => "Input switched to $inputCode."]);
             } else {
@@ -287,10 +266,9 @@ class ProjectorController extends BaseController {
         }
     }
 
-    // ── Raw PJLink command (Admin only) ───────────────────────
+    // ── Raw command (Admin only) ──────────────────────────────
 
-    public function rawCommand(array $params): void {
-        // FIX: Restrict to Admin only — raw commands can send any PJLink instruction
+    public function rawCommand($params) {
         Auth::checkRole(['Admin']);
         $this->verifyCsrf();
 
@@ -303,17 +281,14 @@ class ProjectorController extends BaseController {
             return;
         }
 
-        // FIX: Validate PJLink command format before sending.
-        // Must start with %1 or %2, followed by a 4-letter command name, a space, and printable ASCII.
         if (!preg_match('/^%[12][A-Z]{4} [\x20-\x7E]+$/', $command)) {
-            $this->json(['error' => 'Invalid PJLink command format. Expected: %1XXXX value'], 400);
+            $this->json(['error' => 'Invalid PJLink command format.'], 400);
             return;
         }
 
         try {
             $handler = new ProjectorHandler($projector['ip_address'], $projector['password'] ?? '');
-            $result  = $handler->sendCommand($command);
-            $this->json($result);
+            $this->json($handler->sendCommand($command));
         } catch (Exception $e) {
             $this->json(['error' => $e->getMessage()], 500);
         }
@@ -321,7 +296,7 @@ class ProjectorController extends BaseController {
 
     // ── Poll live status ──────────────────────────────────────
 
-    public function pollStatus(array $params): void {
+    public function pollStatus($params) {
         Auth::checkRole(['Admin', 'Technician', 'Viewer']);
         $id        = $params['id'] ?? 0;
         $projector = Projector::find($id);
@@ -332,9 +307,6 @@ class ProjectorController extends BaseController {
         }
 
         try {
-            // FIX: Use ProjectorHandler's helper methods instead of duplicating
-            // raw PJLink parsing logic here. The old code also mapped power state '0'
-            // to 'offline' but ProjectorHandler maps it to 'off' — causing DB inconsistency.
             $handler = new ProjectorHandler(
                 $projector['ip_address'],
                 $projector['password'] ?? '',
@@ -345,20 +317,19 @@ class ProjectorController extends BaseController {
             $ps           = $handler->getPowerStatus();
             $lampHours    = $handler->getLampHours();
             $errState     = $handler->getErrors() ?? ($projector['error_state'] ?? 'OK');
-            $currentInput = $handler->getCurrentInput() ?? $projector['current_input'] ?? null;
+            $currentInput = $handler->getCurrentInput() ?? ($projector['current_input'] ?? null);
             $avMute       = $handler->getAvMute();
 
             Projector::updateTelemetry($id, $ps, $lampHours, $errState, $currentInput, $avMute);
 
             $this->json([
-                'status'       => $ps,
-                'lamp_hours'   => $lampHours,
-                'av_mute'      => $avMute,
-                'current_input'=> $currentInput,
-                'summary'      => "Power: $ps | Lamp: {$lampHours}h | Mute: $avMute | Input: $currentInput",
+                'status'        => $ps,
+                'lamp_hours'    => $lampHours,
+                'av_mute'       => $avMute,
+                'current_input' => $currentInput,
+                'summary'       => "Power: $ps | Lamp: {$lampHours}h | Mute: $avMute | Input: $currentInput",
             ]);
         } catch (Exception $e) {
-            // Device unreachable — mark offline
             Projector::updateTelemetry(
                 $id, 'offline',
                 $projector['lamp_hours']    ?? 0,
@@ -372,7 +343,7 @@ class ProjectorController extends BaseController {
 
     // ── Hardware info ─────────────────────────────────────────
 
-    public function hardwareInfo(array $params): void {
+    public function hardwareInfo($params) {
         Auth::checkRole(['Admin', 'Technician', 'Viewer']);
         $id        = $params['id'] ?? 0;
         $projector = Projector::find($id);
@@ -383,17 +354,13 @@ class ProjectorController extends BaseController {
         }
 
         try {
-            // FIX: Uses ProjectorHandler::getHardwareInfo() which opens one socket
-            // for all 4 queries, replacing 4 separate TCP connections.
             $handler = new ProjectorHandler(
                 $projector['ip_address'],
                 $projector['password'] ?? '',
                 (int) ($_ENV['PJLINK_PORT'] ?? 4352),
-                4  // slightly longer timeout for info queries
+                4
             );
-
-            $info = $handler->getHardwareInfo();
-            $this->json(['status' => 'success', 'info' => $info]);
+            $this->json(['status' => 'success', 'info' => $handler->getHardwareInfo()]);
         } catch (Exception $e) {
             $this->json(['error' => 'Hardware query failed: ' . $e->getMessage()], 500);
         }
