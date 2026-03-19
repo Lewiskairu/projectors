@@ -112,6 +112,7 @@ $router->post('/admin/api-keys', ['AdminController', 'saveApiKey']); // FIX: was
 
 // ─── API (AJAX) ───────────────────────────────────────────────
 $router->get('/api/projectors/status',       ['ApiController', 'projectorStatus']);
+$router->post('/api/projectors/poll-all',    ['ApiController', 'pollAllProjectors']);
 $router->post('/api/projectors/{id}/power',  ['ApiController', 'projectorPower']);
 $router->get('/api/analytics/data',          ['ApiController', 'analyticsData']);  // FIX: method now exists
 $router->get('/api/alerts/unread',           ['ApiController', 'unreadAlerts']);

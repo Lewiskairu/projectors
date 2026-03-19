@@ -40,7 +40,7 @@ class Projector {
         // This avoids decrypting credentials on every page load / dashboard render.
         $stmt = $db->query(
             "SELECT id, name, room, ip_address, mac_address, model,
-                    power_status, lamp_hours, lamp_life_max, error_state,
+                    power_status, lamp_hours, lamp_life_max, error_state, current_input, av_mute, av_mute_code,
                     last_scanned_at, created_at, updated_at
              FROM projectors
              ORDER BY name ASC"
@@ -124,7 +124,8 @@ class Projector {
         int        $hours,
         ?string    $errors       = null,
         ?string    $currentInput = null,
-        int        $avMute       = 0
+        int        $avMute       = 0,
+        ?string    $avMuteCode   = null
     ): void {
         $db = Database::getConnection();
 
@@ -133,9 +134,12 @@ class Projector {
              SET power_status   = ?,
                  lamp_hours     = ?,
                  error_state    = ?,
+                 current_input  = ?,
+                 av_mute        = ?,
+                 av_mute_code   = ?,
                  last_scanned_at = NOW()
              WHERE id = ?"
-        )->execute([$status, $hours, $errors, $id]);
+        )->execute([$status, $hours, $errors, $currentInput, $avMute, $avMuteCode, $id]);
 
         // Write telemetry history for analytics
         $db->prepare(

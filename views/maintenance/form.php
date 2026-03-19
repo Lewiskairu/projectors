@@ -13,6 +13,7 @@ $action = $isEdit ? (defined('BASE_URL') ? BASE_URL : '') . "/maintenance/{$reco
     <?php if (!empty($error)): ?><div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm"><?= htmlspecialchars($error) ?></div><?php endif; ?>
     <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
         <form action="<?= $action ?>" method="POST" class="p-6 md:p-8 space-y-6">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '') ?>">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                     <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Projector <span class="text-red-500">*</span></label>

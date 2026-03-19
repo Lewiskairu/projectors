@@ -16,6 +16,12 @@ CREATE TABLE IF NOT EXISTS maintenance_records (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
+-- Projectors: add live state fields (safe to run multiple times)
+ALTER TABLE projectors
+    ADD COLUMN IF NOT EXISTS current_input VARCHAR(10) NULL,
+    ADD COLUMN IF NOT EXISTS av_mute TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS av_mute_code VARCHAR(2) NULL;
+
 -- Notifications
 CREATE TABLE IF NOT EXISTS notifications (
     id INT AUTO_INCREMENT PRIMARY KEY,

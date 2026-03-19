@@ -9,7 +9,7 @@ class ApiController extends BaseController {
             $db   = Database::getConnection();
             $stmt = $db->query(
                 "SELECT p.id, p.name, p.room, p.ip_address, p.power_status,
-                        p.lamp_hours, p.lamp_life_max, p.error_state, p.last_scanned_at,
+                        p.lamp_hours, p.lamp_life_max, p.error_state, p.current_input, p.av_mute, p.av_mute_code, p.last_scanned_at,
                         (SELECT COUNT(*) FROM alerts WHERE projector_id = p.id AND resolved = 0) as active_alerts
                  FROM projectors p
                  ORDER BY p.name ASC"
@@ -18,6 +18,101 @@ class ApiController extends BaseController {
         } catch (Exception $e) {
             $this->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
+    }
+
+    public function pollAllProjectors(): void {
+        Auth::check();
+        $this->verifyCsrf();
+
+        // Perf guard: run at most once per login/session (and never more often than every 5 minutes).
+        // This prevents multiple dashboard tabs from triggering full-network polls.
+        $now = time();
+        if (!empty($_SESSION['poll_all_done']) && ($now - (int)($_SESSION['poll_all_ts'] ?? 0)) < (5 * 60)) {
+            $this->json([
+                'status'  => 'skipped',
+                'message' => 'Poll already completed for this session.',
+            ]);
+        }
+
+        $db = Database::getConnection();
+        $rows = $db->query("SELECT id FROM projectors ORDER BY name ASC")->fetchAll();
+
+        $total   = count($rows);
+        $updated = 0;
+        $online  = 0;
+        $offline = 0;
+        $failed  = 0;
+
+        foreach ($rows as $r) {
+            $id = (int) ($r['id'] ?? 0);
+            if ($id <= 0) continue;
+
+            $projector = Projector::find($id);
+            if (!$projector) continue;
+
+            try {
+                $handler = new ProjectorHandler(
+                    $projector['ip_address'],
+                    $projector['password'] ?? '',
+                    (int) ($_ENV['PJLINK_PORT']    ?? 4352),
+                    (int) ($_ENV['PJLINK_TIMEOUT'] ?? 2)
+                );
+
+                $ps = $handler->getPowerStatus();
+                if ($ps === 'offline') {
+                    $offline++;
+                    Projector::updateTelemetry(
+                        $id,
+                        'offline',
+                        (int) ($projector['lamp_hours'] ?? 0),
+                        'TIMEOUT',
+                        $projector['current_input'] ?? null,
+                        (int) ($projector['av_mute'] ?? 0),
+                        $projector['av_mute_code'] ?? null
+                    );
+                    $updated++;
+                    continue;
+                }
+
+                // Successful contact: collect live fields
+                $lampHours    = $handler->getLampHours();
+                $errState     = $handler->getErrors();
+                if ($errState === null || $errState === '') $errState = '000000';
+                $currentInput = $handler->getCurrentInput();
+                $avMuteCode   = $handler->getAvMuteCode();
+                $avMute       = ($avMuteCode !== null && $avMuteCode !== '30') ? 1 : 0;
+
+                if (in_array($ps, ['on', 'warming', 'cooling'], true)) $online++;
+
+                Projector::updateTelemetry($id, $ps, $lampHours, $errState, $currentInput, $avMute, $avMuteCode);
+                $updated++;
+            } catch (Exception $e) {
+                $failed++;
+                $offline++;
+                Projector::updateTelemetry(
+                    $id,
+                    'offline',
+                    (int) ($projector['lamp_hours'] ?? 0),
+                    'TIMEOUT',
+                    $projector['current_input'] ?? null,
+                    (int) ($projector['av_mute'] ?? 0),
+                    $projector['av_mute_code'] ?? null
+                );
+                $updated++;
+            }
+        }
+
+        $_SESSION['poll_all_done'] = 1;
+        $_SESSION['poll_all_ts']   = time();
+
+        $this->json([
+            'status'  => 'success',
+            'total'   => $total,
+            'updated' => $updated,
+            'online'  => $online,
+            'offline' => $offline,
+            'failed'  => $failed,
+        ]);
     }
 
     public function projectorPower(array $params): void {

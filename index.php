@@ -1,16 +1,31 @@
 <?php
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
 // ─────────────────────────────────────────────────────────────
 //  OptiTrack Pro — Front Controller
 //  Entry: http://localhost/projectors/
 // ─────────────────────────────────────────────────────────────
+define('ROOT_PATH', __DIR__);
+
+// Ensure sessions are writable on Windows/XAMPP.
+// Default XAMPP path (e.g. C:\xampp\tmp) can be non-writable depending on how Apache/PHP is running.
+$sessionDir = ROOT_PATH . '/storage/sessions';
+if (!is_dir($sessionDir)) {
+    @mkdir($sessionDir, 0777, true);
+}
+if (is_dir($sessionDir) && is_writable($sessionDir)) {
+    session_save_path($sessionDir);
+} else {
+    // Fallback to system temp if project storage isn't writable
+    @session_save_path(sys_get_temp_dir());
+}
+
 session_start();
 
 // Force cache busting to guarantee sidebar updates show up
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Cache-Control: post-check=0, pre-check=0", false);
 header("Pragma: no-cache");
-
-define('ROOT_PATH', __DIR__);
 
 // ── Load environment FIRST so APP_URL is available for BASE_URL ──
 require_once ROOT_PATH . '/app/DotEnv.php';

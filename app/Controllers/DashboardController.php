@@ -70,14 +70,16 @@ class DashboardController extends BaseController {
                 'stats' => $stats,
                 'recentAlerts' => $recentAlerts,
                 'chartData' => $chartData,
-                'user' => Auth::user()
+                'user' => Auth::user(),
+                'csrf_token' => $this->getCsrfToken(),
             ]);
 
         } catch (Exception $e) {
             $this->view('dashboard/index', [
                 'title' => 'Dashboard Error',
                 'error' => 'Could not load dashboard data: ' . $e->getMessage(),
-                'user' => Auth::user()
+                'user' => Auth::user(),
+                'csrf_token' => $this->getCsrfToken(),
             ]);
         }
     }

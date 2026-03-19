@@ -32,6 +32,7 @@ ob_start();
             <h3 class="font-semibold text-slate-900 dark:text-white">General Configuration</h3>
         </div>
         <form action="<?= defined('BASE_URL') ? BASE_URL : '' ?>/settings" method="POST" class="p-6 space-y-6">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '') ?>">
             <div>
                 <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Platform Name</label>
                 <input type="text" name="system_name" value="<?= htmlspecialchars($settings['system_name'] ?? 'OptiTrack Pro') ?>" class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-white">

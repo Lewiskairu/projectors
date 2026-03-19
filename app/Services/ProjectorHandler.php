@@ -177,6 +177,16 @@ class ProjectorHandler {
         return 0;
     }
 
+    public function getAvMuteCode(): ?string {
+        $res = $this->sendCommand('%1AVMT ?');
+        if ($res['status'] === 'success') {
+            $val = $res['data'];
+            // Valid PJLink responses include 10/11/20/21/30/31 (depending on device)
+            return preg_match('/^(10|11|20|21|30|31)$/', (string) $val) ? (string) $val : null;
+        }
+        return null;
+    }
+
     public function setPower(bool $on): array {
         return $this->sendCommand('%1POWR ' . ($on ? '1' : '0'));
     }

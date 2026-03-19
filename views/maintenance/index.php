@@ -48,6 +48,7 @@ ob_start();
                 <td class="px-6 py-4 text-right">
                     <a href="<?= defined('BASE_URL') ? BASE_URL : '' ?>/maintenance/<?= $r['id'] ?>/edit" class="text-blue-600 dark:text-blue-400 hover:underline text-xs font-medium mr-3">Edit</a>
                     <form class="inline" action="<?= defined('BASE_URL') ? BASE_URL : '' ?>/maintenance/<?= $r['id'] ?>/delete" method="POST" onsubmit="return confirm('Delete this record?');">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '') ?>">
                         <button type="submit" class="text-red-500 hover:underline text-xs font-medium">Delete</button>
                     </form>
                 </td>

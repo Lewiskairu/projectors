@@ -47,6 +47,9 @@ CREATE TABLE IF NOT EXISTS projectors (
     lamp_hours      INT          DEFAULT 0,
     lamp_life_max   INT          DEFAULT 2000,  -- Expected max lamp life in hours
     error_state     VARCHAR(255) NULL,
+    current_input   VARCHAR(10)  NULL,
+    av_mute         TINYINT(1)   NOT NULL DEFAULT 0,
+    av_mute_code    VARCHAR(2)   NULL,
     last_scanned_at DATETIME     NULL,
     created_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP

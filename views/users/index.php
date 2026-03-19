@@ -56,6 +56,7 @@ ob_start();
                         <a href="<?= defined('BASE_URL') ? BASE_URL : '' ?>/users/<?= $u['id'] ?>/edit" class="text-blue-600 dark:text-blue-400 hover:underline text-xs font-medium">Edit</a>
                         <?php if ((int)$u['id'] !== (int)$_SESSION['user_id']): ?>
                         <form action="<?= defined('BASE_URL') ? BASE_URL : '' ?>/users/<?= $u['id'] ?>/delete" method="POST" onsubmit="return confirm('Delete this user?');">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '') ?>">
                             <button type="submit" class="text-red-500 hover:underline text-xs font-medium">Delete</button>
                         </form>
                         <?php endif; ?>

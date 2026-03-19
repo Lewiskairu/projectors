@@ -34,6 +34,7 @@ ob_start();
             <p class="text-xs text-slate-400 mt-1">Automatically power off all projectors at a specified time.</p>
         </div>
         <form action="<?= defined('BASE_URL') ? BASE_URL : '' ?>/settings/automation" method="POST" class="p-6 space-y-6">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '') ?>">
             <div class="flex items-center justify-between">
                 <div>
                     <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Enable Night Shutdown</label>

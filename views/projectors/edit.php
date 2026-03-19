@@ -26,6 +26,7 @@ $action = $isEdit ? (defined('BASE_URL') ? BASE_URL : '') . "/projectors/{$proje
 
     <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
         <form action="<?= $action ?>" method="POST" class="p-6 md:p-8">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '') ?>">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- Name -->
                 <div class="col-span-1 md:col-span-2">
@@ -113,6 +114,7 @@ $action = $isEdit ? (defined('BASE_URL') ? BASE_URL : '') . "/projectors/{$proje
         <?php if ($isEdit): ?>
             <!-- Hidden delete form -->
             <form id="delete-form" action="<?= defined('BASE_URL') ? BASE_URL : '' ?>/projectors/<?= $projector['id'] ?>/delete" method="POST" class="hidden">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '') ?>">
             </form>
         <?php endif; ?>
     </div>

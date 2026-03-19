@@ -11,6 +11,7 @@ ob_start();
     </div>
     <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
         <form method="POST" action="<?= defined('BASE_URL') ? BASE_URL : '' ?>/settings/email" class="p-6 space-y-5">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '') ?>">
             <div class="grid grid-cols-2 gap-5">
                 <div class="col-span-2 sm:col-span-1">
                     <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">SMTP Host</label>

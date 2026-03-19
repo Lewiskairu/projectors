@@ -316,16 +316,21 @@ class ProjectorController extends BaseController {
 
             $ps           = $handler->getPowerStatus();
             $lampHours    = $handler->getLampHours();
-            $errState     = $handler->getErrors() ?? ($projector['error_state'] ?? 'OK');
-            $currentInput = $handler->getCurrentInput() ?? ($projector['current_input'] ?? null);
-            $avMute       = $handler->getAvMute();
+            // If we successfully connected and asked for errors, treat null as "no errors"
+            $errState     = $handler->getErrors();
+            if ($errState === null || $errState === '') $errState = '000000';
 
-            Projector::updateTelemetry($id, $ps, $lampHours, $errState, $currentInput, $avMute);
+            $currentInput = $handler->getCurrentInput();
+            $avMuteCode   = $handler->getAvMuteCode();
+            $avMute       = ($avMuteCode !== null && $avMuteCode !== '30') ? 1 : 0;
+
+            Projector::updateTelemetry($id, $ps, $lampHours, $errState, $currentInput, $avMute, $avMuteCode);
 
             $this->json([
                 'status'        => $ps,
                 'lamp_hours'    => $lampHours,
                 'av_mute'       => $avMute,
+                'av_mute_code'  => $avMuteCode,
                 'current_input' => $currentInput,
                 'summary'       => "Power: $ps | Lamp: {$lampHours}h | Mute: $avMute | Input: $currentInput",
             ]);
@@ -335,7 +340,8 @@ class ProjectorController extends BaseController {
                 $projector['lamp_hours']    ?? 0,
                 'TIMEOUT',
                 $projector['current_input'] ?? null,
-                $projector['av_mute']       ?? 0
+                (int) ($projector['av_mute']       ?? 0),
+                $projector['av_mute_code']  ?? null
             );
             $this->json(['error' => 'Connection failed: ' . $e->getMessage()], 500);
         }

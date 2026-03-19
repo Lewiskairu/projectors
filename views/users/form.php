@@ -19,6 +19,7 @@ $action = $isEdit ? (defined('BASE_URL') ? BASE_URL : '') . "/users/{$editUser['
 
     <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
         <form action="<?= $action ?>" method="POST" class="p-6 md:p-8 space-y-6">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '') ?>">
             <?php if (!$isEdit): ?>
             <div>
                 <label for="username" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Username <span class="text-red-500">*</span></label>

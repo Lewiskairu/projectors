@@ -3,12 +3,15 @@ ob_start();
 Auth::checkRole(['Admin', 'Technician', 'Viewer']);
 $base = defined('BASE_URL') ? BASE_URL : '';
 $ps = strtolower($projector['power_status'] ?? 'error');
+$last = !empty($projector['last_scanned_at']) ? strtotime($projector['last_scanned_at']) : 0;
+$isStale = !$last || (time() - $last) > (10 * 60);
 $isOn = in_array($ps, ['on', 'warming', 'cooling']);
-if ($ps === 'on')          { $statusBadge = 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'; $statusLabel = 'Online'; $statusDot = 'bg-green-500'; }
-elseif ($ps === 'warming') { $statusBadge = 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'; $statusLabel = 'Warming Up'; $statusDot = 'bg-yellow-400 animate-pulse'; }
-elseif ($ps === 'cooling') { $statusBadge = 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'; $statusLabel = 'Cooling Down'; $statusDot = 'bg-orange-400 animate-pulse'; }
-elseif ($ps === 'offline') { $statusBadge = 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400'; $statusLabel = 'Offline / Standby'; $statusDot = 'bg-slate-400'; }
-else                       { $statusBadge = 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'; $statusLabel = 'Error / Unknown'; $statusDot = 'bg-red-500'; }
+if ($isStale)              { $statusBadge = 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'; $statusLabel = 'Stale'; $statusDot = 'bg-slate-400'; }
+elseif ($ps === 'on')       { $statusBadge = 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'; $statusLabel = 'Online'; $statusDot = 'bg-green-500'; }
+elseif ($ps === 'warming')  { $statusBadge = 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'; $statusLabel = 'Warming Up'; $statusDot = 'bg-yellow-400 animate-pulse'; }
+elseif ($ps === 'cooling')  { $statusBadge = 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'; $statusLabel = 'Cooling Down'; $statusDot = 'bg-orange-400 animate-pulse'; }
+elseif ($ps === 'offline')  { $statusBadge = 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400'; $statusLabel = 'Offline / Standby'; $statusDot = 'bg-slate-400'; }
+else                        { $statusBadge = 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'; $statusLabel = 'Error / Unknown'; $statusDot = 'bg-red-500'; }
 
 $lampUsed = (int)($projector['lamp_hours'] ?? 0);
 $lampMax  = (int)($projector['lamp_life_max'] ?? 2000);
@@ -64,13 +67,13 @@ $id       = $projector['id'];
             $canTurnOn  = $ps === 'offline' || $ps === 'cooling' || $ps === 'error';
             ?>
             <div class="flex flex-wrap gap-3">
-                <button id="btn-pwr-on" onclick="pjlink('power-on')"
+                <button id="btn-pwr-on" onclick="pjlink('power-on', this)"
                     class="flex items-center gap-2 px-5 py-3 rounded-lg font-semibold text-sm transition-all <?= $canTurnOn ? 'bg-green-600 hover:bg-green-700 text-white shadow-lg shadow-green-500/30' : 'bg-slate-100 text-slate-400 dark:bg-slate-700 dark:text-slate-500 cursor-not-allowed' ?>"
                     <?= !$canTurnOn ? 'disabled title="Already on"' : '' ?>>
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9"/></svg>
                     Power On <?= $ps === 'cooling' ? '(Cooling)' : '' ?>
                 </button>
-                <button id="btn-pwr-off" onclick="pjlink('power-off')"
+                <button id="btn-pwr-off" onclick="pjlink('power-off', this)"
                     class="flex items-center gap-2 px-5 py-3 rounded-lg font-semibold text-sm transition-all <?= $canTurnOff ? 'bg-red-50 border border-red-300 text-red-700 hover:bg-red-100 dark:bg-red-900/20 dark:border-red-700 dark:text-red-400' : 'bg-slate-100 text-slate-400 dark:bg-slate-700 dark:text-slate-500 cursor-not-allowed' ?>"
                     <?= !$canTurnOff ? 'disabled title="Already off"' : '' ?>>
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9"/></svg>
@@ -82,16 +85,18 @@ $id       = $projector['id'];
         <!-- Input Source -->
         <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-5">
             <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-4">Input Source</h2>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div id="input-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <?php $inputs = ['31' => 'HDMI 1', '32' => 'HDMI 2', '33' => 'HDMI 3', '11' => 'VGA / RGB', '21' => 'Composite', '41' => 'Network']; ?>
                 <?php foreach ($inputs as $code => $label): ?>
                 <?php $isActive = ($projector['current_input'] ?? '') === (string)$code; ?>
-                <button onclick="pjlinkInput('<?= $code ?>')"
-                    class="flex flex-col items-center py-3 px-2 <?= $isActive ? 'bg-blue-50 border-blue-400 dark:bg-blue-900/40 dark:border-blue-500' : 'bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600 hover:border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 dark:hover:border-blue-500' ?> border rounded-lg transition-colors group <?= !$isOn ? 'opacity-50 cursor-not-allowed' : '' ?>"
+                <button
+                    data-input-code="<?= htmlspecialchars($code, ENT_QUOTES, 'UTF-8') ?>"
+                    onclick="pjlinkInput('<?= $code ?>', this)"
+                    class="input-btn flex flex-col items-center py-3 px-2 <?= $isActive ? 'bg-blue-50 border-blue-400 dark:bg-blue-900/40 dark:border-blue-500' : 'bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600 hover:border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 dark:hover:border-blue-500' ?> border rounded-lg transition-colors group <?= !$isOn ? 'opacity-50 cursor-not-allowed' : '' ?>"
                     <?= !$isOn ? 'disabled' : '' ?>>
-                    <svg class="w-5 h-5 <?= $isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 group-hover:text-blue-500' ?> mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/></svg>
-                    <span class="text-xs font-medium <?= $isActive ? 'text-blue-700 dark:text-blue-300' : 'text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400' ?>"><?= $label ?></span>
-                    <span class="text-[10px] <?= $isActive ? 'text-blue-500 dark:text-blue-400 font-bold' : 'text-slate-400 mt-0.5' ?>"><?= $code ?></span>
+                    <svg class="input-icon w-5 h-5 <?= $isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 group-hover:text-blue-500' ?> mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/></svg>
+                    <span class="input-label text-xs font-medium <?= $isActive ? 'text-blue-700 dark:text-blue-300' : 'text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400' ?>"><?= $label ?></span>
+                    <span class="input-code text-[10px] <?= $isActive ? 'text-blue-500 dark:text-blue-400 font-bold' : 'text-slate-400 mt-0.5' ?>"><?= $code ?></span>
                 </button>
                 <?php endforeach; ?>
             </div>
@@ -102,7 +107,7 @@ $id       = $projector['id'];
         <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-5">
             <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-4">A/V Controls</h2>
             <div class="flex flex-wrap gap-3">
-                <button id="avToggleBtn" onclick="toggleAVMute()"
+                <button id="avToggleBtn" onclick="toggleAVMute(this)"
                     class="flex items-center gap-2 px-4 py-2.5 <?= !empty($projector['av_mute']) ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white' ?> rounded-lg text-sm font-medium transition-colors <?= !$isOn ? 'opacity-50 cursor-not-allowed' : '' ?>"
                     <?= !$isOn ? 'disabled' : '' ?>>
                     <svg id="avToggleIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -114,18 +119,33 @@ $id       = $projector['id'];
                     </svg>
                     <span id="avToggleText"><?= !empty($projector['av_mute']) ? 'Unmute A/V' : 'Mute A/V' ?></span>
                 </button>
-                <button onclick="pjlinkRaw('%1AVMT 11', 'Mute Video Only')"
+                <button id="videoMuteBtn" onclick="toggleVideoMute(this)"
                     class="px-4 py-2.5 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-sm font-medium transition-colors <?= !$isOn ? 'opacity-50 cursor-not-allowed' : '' ?>"
-                    <?= !$isOn ? 'disabled' : '' ?>>Video Mute Only</button>
-                <button onclick="pjlinkRaw('%1AVMT 21', 'Mute Audio Only')"
+                    <?= !$isOn ? 'disabled' : '' ?>><span id="videoMuteText">Video Mute Only</span></button>
+                <button id="audioMuteBtn" onclick="toggleAudioMute(this)"
                     class="px-4 py-2.5 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-sm font-medium transition-colors <?= !$isOn ? 'opacity-50 cursor-not-allowed' : '' ?>"
-                    <?= !$isOn ? 'disabled' : '' ?>>Audio Mute Only</button>
+                    <?= !$isOn ? 'disabled' : '' ?>><span id="audioMuteText">Audio Mute Only</span></button>
             </div>
         </div>
 
         <!-- Telemetry History Graph -->
         <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-5">
             <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-4">Telemetry History</h2>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
+                <span class="font-semibold text-slate-700 dark:text-slate-300">What this shows:</span>
+                a recent timeline of this projector’s recorded status checks.
+                Each point is one poll event saved by the system (manual poll, list-page poll, or scheduled sync).
+                <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                    <div class="bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
+                        <div class="font-semibold text-slate-700 dark:text-slate-300 mb-1">Lamp hours line</div>
+                        <div>Lamp hours usually increase slowly over time. Big jumps can happen if the device was used while polling was offline.</div>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
+                        <div class="font-semibold text-slate-700 dark:text-slate-300 mb-1">Power status in tooltip</div>
+                        <div>Hover a point to see whether the projector was On/Off/Warming/Cooling at that moment.</div>
+                    </div>
+                </div>
+            </div>
             <?php if (empty($history)): ?>
                 <div class="py-8 text-center text-slate-400 dark:text-slate-500 text-sm">No telemetry history recorded yet.</div>
             <?php else: ?>
@@ -187,7 +207,7 @@ $id       = $projector['id'];
             </div>
             <?php endforeach; ?>
             <div class="mt-4 pt-2">
-                <button onclick="fetchHardwareInfo()" class="w-full py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-semibold uppercase tracking-wide transition-colors flex items-center justify-center">
+                <button onclick="fetchHardwareInfo(this)" class="w-full py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-semibold uppercase tracking-wide transition-colors flex items-center justify-center">
                     <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     Query Hardware Info
                 </button>
@@ -199,7 +219,7 @@ $id       = $projector['id'];
         <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-5">
             <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-3">Live Poll</h2>
             <p class="text-xs text-slate-500 mb-3">Instantly query this projector via PJLink to get the freshest status.</p>
-            <button onclick="pollNow()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
+            <button onclick="pollNow(this)" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
                 Poll Projector Now
             </button>
             <div id="poll-result" class="mt-3 text-xs text-slate-600 dark:text-slate-300 hidden"></div>
@@ -216,11 +236,11 @@ $id       = $projector['id'];
 </div>
 
 <script>
-const BASE       = '<?= $base ?>';
-const PROJ_ID    = <?= (int)$id ?>;
 // ── CSRF token ────────────────────────────────────────────────────────────────
 // Every POST to the controller requires this token. Without it the server
 // responds with plain text "Invalid or missing CSRF token" which breaks JSON.parse().
+const BASE       = '<?= $base ?>';
+const PROJ_ID    = <?= (int)$id ?>;
 const CSRF_TOKEN = '<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>';
 
 // Build a FormData that always includes the CSRF token.
@@ -246,6 +266,25 @@ function showToast(msg, ok) {
         t.style.opacity = '0';
         setTimeout(() => { t.classList.add('hidden'); t.style.opacity = '1'; }, 300);
     }, 3500);
+}
+
+function setBtnLoading(btn, label = 'Working…') {
+    if (!btn) return () => {};
+    const prev = btn.innerHTML;
+    const prevDisabled = btn.disabled;
+    btn.disabled = true;
+    btn.classList.add('opacity-70', 'cursor-not-allowed');
+    btn.innerHTML = `
+        <svg class="w-4 h-4 mr-2 animate-spin inline-block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+        </svg>
+        ${label}
+    `;
+    return () => {
+        btn.innerHTML = prev;
+        btn.disabled = prevDisabled;
+        btn.classList.remove('opacity-70', 'cursor-not-allowed');
+    };
 }
 
 // Background auto-poll on load
@@ -295,6 +334,7 @@ async function refreshDashboardData() {
         }
 
         isAvMuted = (p.av_mute == 1);
+        avMuteCode = (p.av_mute_code || '30');
         const avBtn  = document.getElementById('avToggleBtn');
         const avIcon = document.getElementById('avToggleIcon');
         const avText = document.getElementById('avToggleText');
@@ -310,75 +350,158 @@ async function refreshDashboardData() {
             }
             avBtn.disabled = (ps === 'offline');
         }
+
+        updateInputButtons(p.current_input, ps);
+        updateAvButtons(avMuteCode, ps);
     } catch (e) {}
 }
 
+function updateInputButtons(activeCode, powerStatus) {
+    const grid = document.getElementById('input-grid');
+    if (!grid) return;
+
+    const isOnNow = (powerStatus === 'on' || powerStatus === 'warming' || powerStatus === 'cooling');
+    grid.querySelectorAll('button.input-btn[data-input-code]').forEach(btn => {
+        const code = btn.getAttribute('data-input-code');
+        const isActive = String(activeCode ?? '') === String(code);
+
+        // Base styling
+        btn.classList.remove(
+            'bg-blue-50','border-blue-400','dark:bg-blue-900/40','dark:border-blue-500',
+            'opacity-50','cursor-not-allowed'
+        );
+        btn.classList.add('border','rounded-lg','transition-colors','group','flex','flex-col','items-center','py-3','px-2');
+
+        if (isActive) {
+            btn.classList.add('bg-blue-50','border-blue-400','dark:bg-blue-900/40','dark:border-blue-500');
+        } else {
+            btn.classList.add('bg-slate-50','dark:bg-slate-700','border-slate-200','dark:border-slate-600','hover:border-blue-400','hover:bg-blue-50','dark:hover:bg-blue-900/20','dark:hover:border-blue-500');
+        }
+
+        // Enabled/disabled
+        btn.disabled = !isOnNow;
+        if (!isOnNow) btn.classList.add('opacity-50','cursor-not-allowed');
+
+        // Icon/text colors
+        const icon  = btn.querySelector('.input-icon');
+        const label = btn.querySelector('.input-label');
+        const codeEl = btn.querySelector('.input-code');
+        if (icon) {
+            icon.className = `input-icon w-5 h-5 mb-1 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 group-hover:text-blue-500'}`;
+        }
+        if (label) {
+            label.className = `input-label text-xs font-medium ${isActive ? 'text-blue-700 dark:text-blue-300' : 'text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400'}`;
+        }
+        if (codeEl) {
+            codeEl.className = `input-code text-[10px] ${isActive ? 'text-blue-500 dark:text-blue-400 font-bold' : 'text-slate-400 mt-0.5'}`;
+        }
+    });
+}
+
+function updateAvButtons(code, powerStatus) {
+    const isOnNow = (powerStatus === 'on' || powerStatus === 'warming' || powerStatus === 'cooling');
+    const vBtn = document.getElementById('videoMuteBtn');
+    const aBtn = document.getElementById('audioMuteBtn');
+    const vTxt = document.getElementById('videoMuteText');
+    const aTxt = document.getElementById('audioMuteText');
+
+    const videoMuted = (code === '11' || code === '31');
+    const audioMuted = (code === '21' || code === '31');
+
+    if (vTxt) vTxt.textContent = videoMuted ? 'Unmute Video' : 'Mute Video Only';
+    if (aTxt) aTxt.textContent = audioMuted ? 'Unmute Audio' : 'Mute Audio Only';
+
+    if (vBtn) {
+        vBtn.disabled = !isOnNow;
+        vBtn.classList.toggle('opacity-50', !isOnNow);
+        vBtn.classList.toggle('cursor-not-allowed', !isOnNow);
+    }
+    if (aBtn) {
+        aBtn.disabled = !isOnNow;
+        aBtn.classList.toggle('opacity-50', !isOnNow);
+        aBtn.classList.toggle('cursor-not-allowed', !isOnNow);
+    }
+}
+
+async function pollAndRefresh() {
+    try {
+        await fetch(`${BASE}/projectors/${PROJ_ID}/poll`, { method: 'POST', body: csrfForm() });
+    } catch (e) {}
+    await refreshDashboardData();
+}
+
 // Power on / off
-async function pjlink(action) {
+async function pjlink(action, btn = null) {
     const verb = action === 'power-off' ? 'OFF' : 'ON';
     if (!(await uiConfirm(`Turn projector ${verb}?`, 'Power Control', false, action === 'power-off' ? 'red' : 'green'))) return;
+    const restore = setBtnLoading(btn, 'Sending…');
     try {
         const res  = await fetch(`${BASE}/projectors/${PROJ_ID}/${action}`, { method: 'POST', body: csrfForm() });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Server error');
         showToast(data.status || 'Command sent!', true);
         setTimeout(() => {
-            fetch(`${BASE}/projectors/${PROJ_ID}/poll`, { method: 'POST', body: csrfForm() })
-                .then(() => location.reload()).catch(() => {});
+            pollAndRefresh().catch(() => {});
         }, 5000);
         refreshDashboardData();
     } catch (e) { showToast(e.message, false); }
+    finally { restore(); }
 }
 
 // Raw PJLink command (A/V mute buttons)
-async function pjlinkRaw(command, label) {
+async function pjlinkRaw(command, label, btn = null) {
     if (!(await uiConfirm(`Send "${label}"?`, 'Send Command'))) return;
+    const restore = setBtnLoading(btn, 'Sending…');
     try {
         const res  = await fetch(`${BASE}/projectors/${PROJ_ID}/raw`, { method: 'POST', body: csrfForm({ _raw: command }) });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Server error');
         showToast(data.status || 'Command sent!', true);
+        setTimeout(() => { pollAndRefresh().catch(() => {}); }, 1500);
     } catch (e) { showToast(e.message, false); }
+    finally { restore(); }
 }
 
 // Switch input source
-async function pjlinkInput(code) {
+async function pjlinkInput(code, btn = null) {
     if (!(await uiConfirm(`Switch input to ${code}?`, 'Change Input'))) return;
+    const restore = setBtnLoading(btn, 'Switching…');
     try {
         const res  = await fetch(`${BASE}/projectors/${PROJ_ID}/switch-input`, { method: 'POST', body: csrfForm({ input: code }) });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Server error');
         showToast(data.status || 'Input switched!', true);
-        setTimeout(() => {
-            fetch(`${BASE}/projectors/${PROJ_ID}/poll`, { method: 'POST', body: csrfForm() })
-                .then(() => location.reload());
-        }, 2000);
+        setTimeout(() => { pollAndRefresh().catch(() => {}); }, 1500);
     } catch (e) { showToast(e.message, false); }
+    finally { restore(); }
 }
 
 // Manual poll button
-async function pollNow() {
+async function pollNow(btn = null) {
     const box = document.getElementById('poll-result');
     box.textContent = 'Polling projector…';
     box.classList.remove('hidden');
+    const restore = setBtnLoading(btn, 'Polling…');
     try {
         const res  = await fetch(`${BASE}/projectors/${PROJ_ID}/poll`, { method: 'POST', body: csrfForm() });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Server error');
         box.textContent = data.summary || data.status;
         showToast('Status updated!', true);
-        location.reload();
+        refreshDashboardData();
     } catch (e) {
         box.textContent = 'Failed: ' + e.message;
         showToast(e.message, false);
     }
+    finally { restore(); }
 }
 
 // Hardware info query
-async function fetchHardwareInfo() {
+async function fetchHardwareInfo(btn = null) {
     const box = document.getElementById('hw-info-result');
     box.innerHTML = 'Querying PJLink...';
     box.classList.remove('hidden');
+    const restore = setBtnLoading(btn, 'Querying…');
     try {
         const res  = await fetch(`${BASE}/projectors/${PROJ_ID}/info`);
         const data = await res.json();
@@ -389,24 +512,57 @@ async function fetchHardwareInfo() {
             <div><span class="font-bold text-slate-700 dark:text-slate-300">Model:</span> ${data.info.product}</div>
             <div><span class="font-bold text-slate-700 dark:text-slate-300">Other:</span> ${data.info.other}</div>`;
     } catch (e) { box.innerHTML = `<span class="text-red-500">Error: ${e.message}</span>`; }
+    finally { restore(); }
 }
 
 // A/V mute toggle
 let isAvMuted = <?= !empty($projector['av_mute']) ? 'true' : 'false' ?>;
-async function toggleAVMute() {
+let avMuteCode = '<?= htmlspecialchars($projector['av_mute_code'] ?? '30', ENT_QUOTES, 'UTF-8') ?>';
+async function toggleAVMute(btn = null) {
     const cmd = isAvMuted ? '%1AVMT 30' : '%1AVMT 31';
     const lbl = isAvMuted ? 'Unmute Video & Audio' : 'Mute Video & Audio';
     if (!(await uiConfirm(`Send "${lbl}"?`, 'Toggle AV Mute'))) return;
+    const restore = setBtnLoading(btn, 'Sending…');
     try {
         const res  = await fetch(`${BASE}/projectors/${PROJ_ID}/raw`, { method: 'POST', body: csrfForm({ _raw: cmd }) });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Server error');
         showToast(data.status || 'Command sent!', true);
-        setTimeout(() => {
-            fetch(`${BASE}/projectors/${PROJ_ID}/poll`, { method: 'POST', body: csrfForm() })
-                .then(() => refreshDashboardData());
-        }, 1500);
+        setTimeout(() => { pollAndRefresh().catch(() => {}); }, 1500);
     } catch (e) { showToast(e.message, false); }
+    finally { restore(); }
+}
+
+async function toggleVideoMute(btn = null) {
+    const videoMuted = (avMuteCode === '11' || avMuteCode === '31');
+    const cmd = videoMuted ? '%1AVMT 10' : '%1AVMT 11';
+    const lbl = videoMuted ? 'Unmute Video' : 'Mute Video Only';
+    if (!(await uiConfirm(`Send "${lbl}"?`, 'Video Mute'))) return;
+    const restore = setBtnLoading(btn, 'Sending…');
+    try {
+        const res  = await fetch(`${BASE}/projectors/${PROJ_ID}/raw`, { method: 'POST', body: csrfForm({ _raw: cmd }) });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Server error');
+        showToast(data.status || 'Command sent!', true);
+        setTimeout(() => { pollAndRefresh().catch(() => {}); }, 1500);
+    } catch (e) { showToast(e.message, false); }
+    finally { restore(); }
+}
+
+async function toggleAudioMute(btn = null) {
+    const audioMuted = (avMuteCode === '21' || avMuteCode === '31');
+    const cmd = audioMuted ? '%1AVMT 20' : '%1AVMT 21';
+    const lbl = audioMuted ? 'Unmute Audio' : 'Mute Audio Only';
+    if (!(await uiConfirm(`Send "${lbl}"?`, 'Audio Mute'))) return;
+    const restore = setBtnLoading(btn, 'Sending…');
+    try {
+        const res  = await fetch(`${BASE}/projectors/${PROJ_ID}/raw`, { method: 'POST', body: csrfForm({ _raw: cmd }) });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Server error');
+        showToast(data.status || 'Command sent!', true);
+        setTimeout(() => { pollAndRefresh().catch(() => {}); }, 1500);
+    } catch (e) { showToast(e.message, false); }
+    finally { restore(); }
 }
 
 <?php if (!empty($history)): ?>

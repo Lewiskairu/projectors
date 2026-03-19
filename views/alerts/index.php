@@ -79,8 +79,18 @@ function severityDot($severity) {
 </div>
 
 <script>
+const BASE = '<?= defined('BASE_URL') ? BASE_URL : '' ?>';
+const CSRF_TOKEN = '<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>';
+
+function csrfForm(extra = {}) {
+    const fd = new FormData();
+    fd.append('csrf_token', CSRF_TOKEN);
+    for (const [k, v] of Object.entries(extra)) fd.append(k, v);
+    return fd;
+}
+
 function resolveAlert(id) {
-    fetch('<?= defined('BASE_URL') ? BASE_URL : '' ?>/alerts/' + id + '/resolve', { method: 'POST' })
+    fetch(`${BASE}/alerts/${id}/resolve`, { method: 'POST', body: csrfForm() })
         .then(r => r.json())
         .then(d => {
             if (d.status === 'success') {

@@ -16,6 +16,16 @@ ob_start();
     </div>
 </div>
 
+<!-- Initial Poll Banner (runs once per browser session) -->
+<div id="initial-poll-banner" class="hidden mb-6 bg-blue-50 dark:bg-blue-900/15 border border-blue-200 dark:border-blue-800 rounded-xl px-4 py-3 text-sm text-blue-700 dark:text-blue-300">
+    <div class="flex items-center gap-3">
+        <svg class="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+        </svg>
+        <span id="initial-poll-text">Polling projectors to determine online/offline…</span>
+    </div>
+</div>
+
 <!-- Key Metrics -->
 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
     <!-- Total Widget -->
@@ -73,7 +83,22 @@ ob_start();
     
     <!-- Analytics Chart -->
     <div class="lg:col-span-2 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6">
-        <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">Lamp Usage Trends</h3>
+        <div class="flex items-start justify-between gap-4 mb-4">
+            <div>
+                <h3 class="text-lg font-semibold text-slate-900 dark:text-white">Lamp Usage Trends</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Shows how quickly lamps are accumulating hours across your fleet over the last 7 days.
+                </p>
+            </div>
+            <div class="hidden sm:block max-w-xs text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
+                <div class="font-semibold text-slate-700 dark:text-slate-300 mb-1">How to read it</div>
+                <ul class="space-y-0.5">
+                    <li><span class="font-semibold">Higher line</span> = more total usage (more hours added).</li>
+                    <li><span class="font-semibold">Sudden spikes</span> often mean extended use or many devices on.</li>
+                    <li><span class="font-semibold">Flat line</span> can mean low usage or polling didn’t run.</li>
+                </ul>
+            </div>
+        </div>
         <div class="h-80 w-full relative">
             <?php if ($stats['total_projectors'] == 0): ?>
                 <!-- Empty state when no projectors are added -->
@@ -89,6 +114,13 @@ ob_start();
                 <canvas id="usageChart"></canvas>
             <?php endif; ?>
         </div>
+        <?php if ($stats['total_projectors'] > 0): ?>
+            <div class="mt-4 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                <span class="font-semibold text-slate-700 dark:text-slate-300">What’s behind this chart:</span>
+                each day shows the <span class="font-semibold">sum of each projector’s maximum lamp-hours recorded that day</span> (based on telemetry history).
+                If your polling/cron job didn’t run, the chart may look lower than expected.
+            </div>
+        <?php endif; ?>
     </div>
 
     <!-- Recent Alerts -->
@@ -183,6 +215,38 @@ ob_start();
     });
 </script>
 <?php endif; ?>
+
+<script>
+// One-time “on login” polling (server session-gated)
+document.addEventListener('DOMContentLoaded', async function () {
+    const banner = document.getElementById('initial-poll-banner');
+    const textEl = document.getElementById('initial-poll-text');
+    if (banner) banner.classList.remove('hidden');
+
+    const BASE = '<?= defined('BASE_URL') ? BASE_URL : '' ?>';
+    const CSRF_TOKEN = '<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>';
+    const fd = new FormData();
+    fd.append('csrf_token', CSRF_TOKEN);
+
+    try {
+        const res = await fetch(`${BASE}/api/projectors/poll-all`, { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || 'Poll failed');
+
+        if (data.status === 'skipped') {
+            if (banner) banner.classList.add('hidden');
+            return;
+        }
+
+        if (data.status !== 'success') throw new Error(data.message || 'Poll failed');
+
+        if (textEl) textEl.textContent = `Polling complete: ${data.online} online, ${data.offline} offline. Refreshing…`;
+        setTimeout(() => location.reload(), 800);
+    } catch (e) {
+        if (textEl) textEl.textContent = `Auto-poll failed (${e.message}). You can still use Poll buttons on the Projectors page.`;
+    }
+});
+</script>
 
 <?php
 $content = ob_get_clean();
